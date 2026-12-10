@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Curio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Curio: a feed of narrated documentary shorts. Real photos (Wikipedia, Wikimedia Commons, NASA) and
+   stock footage (Pexels) play full screen with a slow camera move, a narrator, and subtitles. */
+:root{color-scheme:dark;--bg:#0b0b0d;--ink:#f5f2ea;--mut:#b7b2a8;--line:#ffffff24;--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.app{height:100%;max-width:520px;margin:0 auto;position:relative}
+.top{position:absolute;inset:0 0 auto;z-index:6;display:flex;align-items:center;gap:6px;padding:calc(8px + var(--top)) 12px 8px}
+.top h1{font:600 22px/1 Georgia,"Times New Roman",serif;margin:0 auto 0 4px;letter-spacing:-.01em;text-shadow:0 1px 8px #000}
+.tb{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid #ffffff33;background:#0006;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:14px;font-weight:600}
+.feed{height:100%;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
+.feed::-webkit-scrollbar{display:none}
+.card{height:100%;position:relative;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;background:var(--c)}
+.stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(120% 80% at 50% 30%,var(--c2),var(--c))}
+.stage .m{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .9s ease}
+.stage .m.in{opacity:1}
+.stage .bgb{filter:blur(22px) brightness(.55);transform:scale(1.15)}
+.stage .fit{object-fit:contain}
+.kb0{animation:kb0 var(--d,8s) linear forwards}.kb1{animation:kb1 var(--d,8s) linear forwards}.kb2{animation:kb2 var(--d,8s) linear forwards}.kb3{animation:kb3 var(--d,8s) linear forwards}
+@keyframes kb0{from{transform:scale(1.04)}to{transform:scale(1.22) translate(-2%,-2%)}}
+@keyframes kb1{from{transform:scale(1.24) translate(2%,1%)}to{transform:scale(1.04)}}
+@keyframes kb2{from{transform:scale(1.18) translate(4%,0)}to{transform:scale(1.18) translate(-4%,0)}}
+@keyframes kb3{from{transform:scale(1.18) translate(-4%,1%)}to{transform:scale(1.2) translate(4%,-1%)}}
+.paused .m{animation-play-state:paused}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#000a 0,#0000 18%,#0000 50%,#000c 78%,#000e 100%)}
+.bars{position:absolute;top:calc(58px + var(--top));left:14px;right:14px;display:flex;gap:4px;z-index:3}
+.bars span{flex:1;height:3px;border-radius:2px;background:#ffffff40;overflow:hidden}
+.bars b{display:block;height:100%;width:0;background:#fff}
+.sub{position:absolute;left:16px;right:16px;bottom:calc(178px + var(--bot));margin:0;text-align:center;z-index:3;pointer-events:none;min-height:2.7em;display:flex;align-items:flex-end;justify-content:center}
+.sub span{font-weight:700;font-size:clamp(19px,5.3vw,23px);line-height:1.35;background:#000000c2;padding:3px 10px;border-radius:7px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.sub.take span{color:var(--a)}
+.sub:empty{visibility:hidden}
+.meta{position:absolute;left:16px;right:16px;bottom:calc(76px + var(--bot));z-index:3;display:grid;gap:4px}
+.cat{font-size:13px;font-weight:700;color:var(--a);display:flex;gap:7px;align-items:center}
+.cat i{width:8px;height:8px;border-radius:50%;background:var(--a)}
+.tt{font:600 21px/1.2 Georgia,"Times New Roman",serif;margin:0;text-shadow:0 1px 10px #000}
+.credit{font-size:12px;color:#ffffffa8;text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ctl{position:absolute;left:12px;right:12px;bottom:calc(14px + var(--bot));z-index:4;display:flex;gap:8px;flex-wrap:wrap}
+.ib{min-width:48px;min-height:48px;padding:0 14px;border-radius:24px;border:1px solid #ffffff38;background:#0000006b;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:600;text-decoration:none}
+.ib svg{width:20px;height:20px}
+.ib.on{background:var(--a);color:#111;border-color:var(--a)}
+.start{position:absolute;inset:0;z-index:5;display:none;place-content:center;justify-items:center;gap:14px;border:0;background:#0008;width:100%;font-size:17px;font-weight:700}
+body:not(.started) .card.cur .start{display:grid}
+.start i{width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center}
+.start i svg{width:32px;height:32px;margin-left:5px;fill:#111}
+.start small{font-weight:500;color:#ffffffb0;max-width:30ch;text-align:center}
+.pz{display:none;position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);z-index:3;width:76px;height:76px;border-radius:50%;background:#000a;place-items:center;pointer-events:none}
+.paused .pz{display:grid}
+.pz svg{width:30px;height:30px;fill:#fff}
+.end{height:100%;scroll-snap-align:start;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;gap:14px;background:#141417}
+.end h2{font:600 28px/1.15 Georgia,serif;margin:0}
+.end p{margin:0;color:var(--mut);max-width:34ch}
+.spin{width:36px;height:36px;border:3px solid #ffffff30;border-top-color:#fff;border-radius:50%;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}
+.btn{min-height:46px;padding:0 18px;border-radius:23px;border:1px solid #ffffff40;background:#ffffff14;font-weight:600}
+.btn.pri{background:#fff;color:#111;border-color:#fff}
+.sheet{position:fixed;inset:0;z-index:20;background:#000b;display:none;align-items:flex-end;justify-content:center}
+.sheet.open{display:flex}
+.pane{width:100%;max-width:520px;max-height:88%;overflow-y:auto;background:#18181c;border-radius:18px 18px 0 0;padding:16px 18px calc(28px + var(--bot));border-top:1px solid var(--line)}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:10px;position:sticky;top:-16px;background:#18181c;padding:6px 0;z-index:1}
+.ph h3{font:600 24px/1.1 Georgia,serif;margin:0 auto 0 0}
+.x{min-width:44px;min-height:44px;border-radius:22px;border:1px solid var(--line);background:transparent}
+.muted{color:var(--mut);font-size:14px;margin:0 0 10px}
+.grp{margin:16px 0 8px;display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.grp button{margin-left:auto;background:none;border:0;color:var(--mut);font-size:13px;min-height:36px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{min-height:40px;padding:0 13px;border-radius:20px;border:1px solid #ffffff2c;background:transparent;font-size:14px;display:inline-flex;align-items:center;gap:7px;color:var(--mut)}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--a);opacity:.35}
+.chip.on{color:var(--ink);border-color:var(--a);background:#ffffff12}
+.chip.on i{opacity:1}
+.chip b{font-weight:400;opacity:.6;margin-left:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.field{display:grid;gap:6px;margin:14px 0}
+.field label{font-weight:600;font-size:14px}
+.field input,.field select{min-height:46px;border-radius:10px;border:1px solid #ffffff33;background:#0e0e11;padding:0 12px;font-size:16px;width:100%}
+.field small{color:var(--mut);font-size:13px}
+.field small a{color:#cfe3ff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.seg button{min-height:42px;padding:0 13px;border:0;background:transparent;font-size:14px;font-weight:600;color:var(--mut)}
+.seg button.on{background:#fff;color:#111}
+.txt h4{font:600 22px/1.2 Georgia,serif;margin:0 0 10px}
+.txt p{margin:0 0 12px;color:#e9e5dc}
+.txt .take{border-left:3px solid var(--a);padding:8px 12px;background:#ffffff0a;border-radius:6px}
+.sv{display:grid;gap:8px}
+.si{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border-radius:12px;background:#ffffff0b}
+.si i{width:10px;height:40px;border-radius:4px;background:var(--a)}
+.si span{display:block;font-size:13px;color:var(--mut)}
+.toast{position:fixed;left:50%;bottom:calc(90px + var(--bot));transform:translateX(-50%);z-index:30;background:#fff;color:#111;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;max-width:90%;display:none}
+.toast.show{display:block}
+@media(prefers-reduced-motion:reduce){.kb0,.kb1,.kb2,.kb3{animation:none}.spin{animation:none}}
+@media(min-width:560px){.app{padding:10px 0}.card,.end{border-radius:18px;height:calc(100% - 10px);margin-bottom:10px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>Curio</h1>
+    <button class="tb" id="bTopics">Topics</button>
+    <button class="tb" id="bSaved">Saved</button>
+    <button class="tb" id="bSet" aria-label="Settings">Settings</button>
+  </header>
+  <main class="feed" id="feed" aria-label="Feed"></main>
+</div>
+
+<div class="sheet" id="shTopics"><div class="pane">
+  <div class="ph"><h3>Topics</h3><button class="x" data-close aria-label="Close">✕</button></div>
+  <p class="muted">Everything is on by default. Turn off what you don't want, or add any subject you can think of.</p>
+  <div class="row"><button class="btn" id="tAll">All on</button><button class="btn" id="tNone">All off</button></div>
+  <div class="field"><label for="customIn">Add your own topic</label>
+    <div class="row"><input id="customIn" placeholder="e.g. Byzantine Empire, bridges, beekeeping" style="flex:1;min-height:46px;border-radius:10px;border:1px solid #ffffff33;background:#0e0e11;padding:0 12px;font-size:16px"><button class="btn pri" id="customAdd">Add</button></div>
+  </div>
+  <div id="chips"></div>
+  <div class="grp">Surprise me</div>
+  <div class="row"><button class="chip" id="wild" style="--a:#fff"><i></i>Let Claude pick anything fascinating, outside my list too</button></div>
+</div></div>
+
+<div class="sheet" id="shSet"><div class="pane">
+  <div class="ph"><h3>Settings</h3><button class="x" data-close aria-label="Close">✕</button></div>
+  <p class="muted">Keys are saved only in this browser on this device.</p>
+  <div class="field"><label for="kAnt">Anthropic API key</label><input id="kAnt" type="password" autocomplete="off" placeholder="sk-ant-...">
+    <small>Writes new clips on your topics so the feed never ends. Get one at <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. Pay-as-you-go.</small></div>
+  <div class="field"><label for="model">Writer model</label><select id="model">
+    <option value="claude-opus-5-5">Claude Opus 5.5 (best writing, about 1–2¢ per clip)</option>
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (about half the cost)</option>
+    <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest, about a tenth of a cent)</option></select></div>
+  <div class="field"><label for="kPex">Pexels API key</label><input id="kPex" type="password" autocomplete="off" placeholder="Free key">
+    <small>Adds stock video footage. Free at <a href="https://www.pexels.com/api/" target="_blank" rel="noopener">pexels.com/api</a>. Without it, clips use photos only.</small></div>
+  <div class="field"><label for="voice">Narrator voice</label><select id="voice"></select>
+    <small>Voices come from your device. On iPhone, Settings › Accessibility › Spoken Content › Voices lets you download better "Enhanced" or "Premium" voices.</small>
+    <div class="row"><button class="btn" id="vTest">Test voice</button></div></div>
+  <div class="field"><label>Speed</label><div class="seg" id="speeds"></div></div>
+  <div class="field"><label>After each clip</label><div class="seg" id="autos"></div></div>
+</div></div>
+
+<div class="sheet" id="shSaved"><div class="pane">
+  <div class="ph"><h3>Saved</h3><button class="x" data-close aria-label="Close">✕</button></div>
+  <div class="sv" id="savedList"></div>
+</div></div>
+
+<div class="sheet" id="shText"><div class="pane">
+  <div class="ph"><h3 id="txtH">Read</h3><button class="x" data-close aria-label="Close">✕</button></div>
+  <div class="txt" id="txtB"></div>
+  <div class="row"><button class="btn" id="txtListen" hidden>Listen</button></div>
+</div></div>
+
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
