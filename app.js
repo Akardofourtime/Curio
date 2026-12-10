@@ -221,8 +221,36 @@ const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
 let started = false;
 const P = { el: null, c: null, i: 0, tok: 0, on: false, paused: false, t0: 0, acc: 0, dur: 1, ch: [], ci: -1, bChar: -1, raf: 0, utt: null };
 const WPS = 2.6;
-function voices() { return synth ? synth.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang)) : []; }
-function pickVoice() { const vs = voices(); return vs.find((v) => v.name === S.voice) || vs.find((v) => /premium|enhanced|natural|neural/i.test(v.name)) || vs.find((v) => /Google UK English (Male|Female)|Samantha|Daniel|Karen|Google US English/i.test(v.name)) || vs.find((v) => v.default) || vs[0] || null; }
+// Rank the device's voices so the most human-sounding one is picked first; novelty voices are dropped.
+const NOVELTY = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Grandma|Grandpa|Rocko|Sandy|Shelley|Flo|Eddy|Reed)\b/i;
+function voiceScore(v) {
+  const n = v.name; let s = 0;
+  if (/natural|neural/i.test(n)) s += 7; if (/premium/i.test(n)) s += 6; if (/enhanced/i.test(n)) s += 5; if (/siri/i.test(n)) s += 4;
+  if (/online/i.test(n)) s += 2; if (/Google (UK|US) English/i.test(n)) s += 2;
+  if (/Samantha|Daniel|Karen|Moira|Serena|Ava|Zoe|Evan|Nathan|Allison|Susan|Jenny|Aria|Guy|Sonia|Ryan|Libby/i.test(n)) s += 1;
+  if (/compact/i.test(n)) s -= 4; if (/en[-_](GB|US)/i.test(v.lang)) s += 1;
+  return s;
+}
+function voices() { return synth ? synth.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang) && !NOVELTY.test(v.name)).sort((a, b) => voiceScore(b) - voiceScore(a)) : []; }
+function pickVoice() { const all = synth ? synth.getVoices() : []; return all.find((v) => v.name === S.voice) || voices()[0] || null; }
+// Turn symbols into words so the voice reads them naturally.
+function speakable(t) {
+  return String(t).replace(/(\d)\s?%/g, "$1 percent").replace(/\s&\s/g, " and ").replace(/(\d)\s?km\b/g, "$1 kilometres").replace(/(\d)\s?m\b/g, "$1 metres")
+    .replace(/(\d)\s?cm\b/g, "$1 centimetres").replace(/(\d)\s?mm\b/g, "$1 millimetres").replace(/(\d)\s?kg\b/g, "$1 kilograms").replace(/×/g, " times ")
+    .replace(/\be\.g\./gi, "for example").replace(/\bi\.e\./gi, "that is").replace(/\bvs\.?(?=\s)/gi, "versus").replace(/\s[–—]\s/g, ", ");
+}
+// Split a line into breath groups, each with the pause that should follow it.
+function phrases(t) {
+  const w = words(t), out = []; let cur = [], ch = 0, start = 0;
+  w.forEach((x, i) => {
+    cur.push(x);
+    const last = i === w.length - 1, m = x.match(/([,;:.!?—–])["”')]*$/);
+    let gap = 0;
+    if (m) gap = /[.!?]/.test(m[1]) ? 0.45 : /[;:—–]/.test(m[1]) ? 0.3 : 0.2;
+    if ((gap && (cur.length >= 3 || gap >= 0.3)) || last) { const text = cur.join(" "); out.push({ text, c: start, gap: last ? 0 : gap }); start += text.length + 1; cur = []; }
+  });
+  return out;
+}
 function chunks(t) {
   const w = words(t), out = []; let cur = [];
   w.forEach((x, i) => { cur.push(x); const end = /[,;:.!?]["”')]*$/.test(x); if (cur.length >= 7 || (end && cur.length >= 3) || (cur.length >= 5 && /^(and|but|which|because|so|while|when|that|who)$/i.test(w[i + 1] || ""))) { out.push(cur); cur = []; } });
@@ -243,7 +271,7 @@ function play(el) {
 function beat(i) {
   const tok = ++P.tok, L = P.c.lines[i];
   Object.assign(P, { i, acc: 0, t0: performance.now(), ch: chunks(L.say), ci: -1, bChar: -1 });
-  P.dur = words(L.say).length / (WPS * S.rate) + 0.4;
+  P.dur = (words(L.say).length / WPS + phrases(L.say).reduce((a, p) => a + p.gap, 0)) / S.rate + 0.4;
   drawBars(P.el, P.c, i);
   const sb = $(".sub", P.el); sb.className = "sub" + (L.take ? " take" : ""); sb.textContent = "";
   if (i > 0 || !$(".stage .m", P.el)) showBeatMedia(P.el, P.c, i, P.dur, tok);
@@ -251,15 +279,29 @@ function beat(i) {
   tick();
   if (!synth) return;
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(L.say);
-  const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } u.rate = S.rate;
-  u.onstart = () => { if (tok === P.tok) { P.t0 = performance.now(); P.acc = 0; } };
-  u.onboundary = (e) => { if (tok === P.tok && (e.name === "word" || !e.name)) P.bChar = e.charIndex; };
-  u.onend = () => { if (tok === P.tok && !P.paused) next(); };
-  u.onerror = (e) => { if (tok === P.tok && !P.paused && !/interrupted|canceled/.test(e.error)) { P.silent = true; } };
-  P.utt = u; setTimeout(() => { if (tok === P.tok && !P.paused) synth.speak(u); }, 60);
+  P.ph = phrases(L.say);
+  const v = pickVoice();
+  const say = (k) => {
+    if (tok !== P.tok || P.paused) return;
+    if (k >= P.ph.length) { next(); return; }
+    const ph = P.ph[k], spoken = speakable(ph.text), u = new SpeechSynthesisUtterance(spoken);
+    if (v) { u.voice = v; u.lang = v.lang; } u.rate = S.rate;
+    // a question lifts slightly; everything else stays at the voice's natural pitch
+    u.pitch = /\?["”')]*$/.test(ph.text) ? 1.08 : 1;
+    u.onstart = () => { if (tok === P.tok) { P.bChar = ph.c; if (k === 0) { P.t0 = performance.now(); P.acc = 0; } } };
+    u.onboundary = (e) => { if (tok === P.tok && (e.name === "word" || !e.name)) P.bChar = ph.c + Math.round((e.charIndex / Math.max(1, spoken.length)) * ph.text.length); };
+    u.onend = () => { if (tok === P.tok && !P.paused) setTimeout(() => say(k + 1), ph.gap * 1000 / S.rate); };
+    u.onerror = (e) => { if (tok === P.tok && !P.paused && !/interrupted|canceled/.test(e.error)) { P.silent = true; } };
+    P.utt = u; synth.speak(u);
+  };
+  setTimeout(() => say(0), 60);
 }
-function next() { if (P.i + 1 < P.c.lines.length) beat(P.i + 1); else finished(); }
+function next() {
+  if (P.i + 1 >= P.c.lines.length) return finished();
+  const tok = P.tok, gap = P.i === 0 ? 0.8 : 0.45;
+  P.tok++; const t2 = P.tok; // hold: ignore stale callbacks during the pause
+  setTimeout(() => { if (t2 === P.tok && !P.paused && P.on) beat(P.i + 1); }, gap * 1000 / S.rate);
+}
 function tick() {
   cancelAnimationFrame(P.raf); if (!P.on || !P.el) return;
   const e = elapsed();
@@ -446,7 +488,7 @@ let keyAdded = false;
 function renderSettings() {
   $("#kAnt").value = S.anthropic; $("#kPex").value = S.pexels; $("#model").value = S.model;
   const vs = voices(), cur = pickVoice();
-  $("#voice").innerHTML = vs.length ? vs.map((v) => `<option value="${esc(v.name)}"${cur && v.name === cur.name ? " selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("") : `<option value="">No voices found on this device</option>`;
+  $("#voice").innerHTML = vs.length ? vs.map((v, k) => `<option value="${esc(v.name)}"${cur && v.name === cur.name ? " selected" : ""}>${esc(v.name)} (${esc(v.lang)})${k === 0 ? " · best on this device" : ""}</option>`).join("") : `<option value="">No voices found on this device</option>`;
   $("#speeds").innerHTML = [0.9, 1, 1.1, 1.25].map((r) => `<button class="${S.rate === r ? "on" : ""}" data-r="${r}">${r}×</button>`).join("");
   $("#autos").innerHTML = [[true, "Play next"], [false, "Stop"]].map(([v, n]) => `<button class="${S.auto === v ? "on" : ""}" data-a="${v}">${n}</button>`).join("");
 }
